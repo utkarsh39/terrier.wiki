@@ -5,7 +5,11 @@
 - [Overview](#overview)
 - [Scope](#scope)
 - [Architectural Design](#architectural-design)
+- [Design Rationale](#design-rationale)
+- [Testing Plan](#testing-plan)
 - [Trade-offs and Potential Problems](#trade-offs-and-potential-problems)
+- [Future Work](#future-work)
+- [Glossary](#glossary)
 
 ## Overview
 
@@ -21,7 +25,7 @@ We mostly made changes in the `garbage_collector.h` and `garbage_collector.cpp` 
 
 ## Architectural Design
 
-### The Algorithm for compacting and unlinking
+### The Interval Algorithm for compacting and unlinking
 
 Right now there are two important lists for consideration:
 - Active Transactions List (AT): List with timestamps of all active transactions.
@@ -37,7 +41,7 @@ What delta records/versions/undo records can we compact? Under Snapshot Isolatio
 
 [![Compacted Records](https://user-images.githubusercontent.com/6085092/55747334-01ed1c00-5a0a-11e9-9102-896f5e0b5a6e.png)](https://docs.google.com/drawings/d/11As75k68dMEB4uVj0CFNaNDas3HohOpWnhcxpl3dJgc/edit?usp=sharing)
 
-### Details of the algorithm:
+### Details of the Interval GC algorithm:
 In short, the interval GC algorithm tries to minimize the number of delta records that any active transaction sees. The only delta records that make sense for us to keep are those that lie between two active transactions. So, we iterate the active transactions list which is sorted according to descending order of their start times, and compact all delta records whose commit times lie between any two consecutive transactions. Moreover, like regular GC, we can unlink all delta records that are older than the oldest active timestamp.
 
 Consider iterating through the version chain (in N2O order) at the same time that we are iterating through the active transactions list. Since we cannot compact the versions as we iterate through the version chain, because of variable sizes of delta records, we have to do a two-pass algorithm. What that means is, as we iterate through the version chain, we conceptually create a list of versions which are potentially compact-able and when the interval finishes, then in the second pass we iterate the potentially compact-able list and do the unlinking and compaction.
@@ -60,11 +64,19 @@ This means that we can compact all the delta records in our _potentially compact
 
 Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start a new interval, starting with the next pointer.
 
-## Trade-offs and Potential Problems
+## Design Rationale
 
 ### Issue: Race Condition when doing aborts
 
 [![Abort Race Condition Illustration](https://user-images.githubusercontent.com/6085092/55748701-534ada80-5a0d-11e9-9c33-1e432c7f9c64.png)](https://drive.google.com/open?id=19Q-w75UGi-AYxifMWbwY9NbS3klaDUWELGY0s8muhug)
+
+## Testing Plan
+
+## Trade-offs and Potential Problems
+
+## Future Work
+
+As our stated 100% goal, we plan to do the multi threaded GC after this
 
 ## Glossary
 
