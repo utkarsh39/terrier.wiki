@@ -73,6 +73,7 @@ We had a choice:
   - which would reuse most of the earlier GC transaction logic
 
 Decision: GC Internal Undo Buffers
+
 Reason: Internal Transaction messes with Transaction Semantics
 
 ### Issue: Race Condition when doing aborts
