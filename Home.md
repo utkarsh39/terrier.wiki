@@ -1,0 +1,31 @@
+# Interval GC
+
+## The Algorithm for compacting and unlinking
+
+Right now there are two important lists for consideration:
+- Active Transactions List (AT): List with timestamps of all active transactions.
+- Version Chain (C): For each tuple, there is a version chain. We have overloaded this to mean the version chain itself, and also the list of the timestamps of the versions.
+
+Note that both these lists are sorted in descending order of the timestamps. In <Terrier>, the Version Chain is stored in N2O (Newest to Oldest) order, so we don’t have to sort it. But, the Active Transactions list is unsorted and there are no guarantees on the ordering, so we sort it using C++ STL’s sort function.
+
+Just a reminder, for Interval GC  we are **not** going to consider versions that are:
+- **Uncommitted**: because if we do decide to implement this, partial rollbacks will further complicate things. To simplify things, we know that new versions are only appended at the head of the chain, and there won’t be an uncommitted version after a committed version (Related: First Writer Wins semantics). So, we simply move the pointer along till we have the newest committed version.
+- **Head of the chain**: Tuples are updated in-place in a table in <Terrier>. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem because active transactions could be trying to insert a new version here, and so, collecting this is not worth the performance penalty. We perform regular GC for this, that is, collect the ‘head’ version if it is older than the oldest active transaction. (This is done after the Interval GC so that we only have to do CAS once on the head.)
+
+What delta records/versions/undo records can we compact? Under Snapshot Isolation, a transaction needs the snapshot of the database at its start time. To compute this snapshot, it needs all the delta records that have been appended after it started. Thus, we can compact all the delta records visible between two ‘consecutive’ transactions. The diagram below illustrates this. 
+
+[![Compacted Records](https://user-images.githubusercontent.com/6085092/55747334-01ed1c00-5a0a-11e9-9102-896f5e0b5a6e.png)](https://docs.google.com/drawings/d/11As75k68dMEB4uVj0CFNaNDas3HohOpWnhcxpl3dJgc/edit?usp=sharing)
+
+### Details of the algorithm:
+In short, the interval GC algorithm tries to minimize the number of delta records that any active transaction sees. The only delta records that make sense for us to keep are those that lie between two active transactions. So, we iterate the active transactions list which is sorted according to descending order of their start times, and compact all delta records whose commit times lie between any two consecutive transactions. Moreover, like regular GC, we can unlink all delta records that are older than the oldest active timestamp.
+
+Consider iterating through the version chain (in N2O order) at the same time that we are iterating through the active transactions list. Since we cannot compact the versions as we iterate through the version chain, because of variable sizes of delta records, we have to do a two-pass algorithm. What that means is, as we iterate through the version chain, we conceptually create a list of versions which are potentially compact-able and when the interval finishes, then in the second pass we iterate the potentially compact-able list and do the unlinking and compaction.
+
+For the iteration on the version chain, consider two undo records in the version chain: curr and next (next follows curr). Any active transaction AT_i can be classified into one of three cases:
+ 
+[![Three cases for AT_i](https://drive.google.com/open?id=1Fh-sDnLNsN2RyQNxJvuab-gTKfcS_BQUtkBhlrsaUOc)](https://user-images.githubusercontent.com/6085092/55747858-42996500-5a0b-11e9-8221-65a32aabcdea.png)
+
+
+
+
+
