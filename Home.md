@@ -23,7 +23,21 @@ Consider iterating through the version chain (in N2O order) at the same time tha
 
 For the iteration on the version chain, consider two undo records in the version chain: curr and next (next follows curr). Any active transaction AT_i can be classified into one of three cases:
  
-[![Three cases for AT_i](https://drive.google.com/open?id=1Fh-sDnLNsN2RyQNxJvuab-gTKfcS_BQUtkBhlrsaUOc)](https://user-images.githubusercontent.com/6085092/55747858-42996500-5a0b-11e9-8221-65a32aabcdea.png)
+[![Three cases for AT_i](https://user-images.githubusercontent.com/6085092/55747858-42996500-5a0b-11e9-8221-65a32aabcdea.png)](https://drive.google.com/open?id=1Fh-sDnLNsN2RyQNxJvuab-gTKfcS_BQUtkBhlrsaUOc)
+
+**Case I**: curr is older than AT_i 
+
+In this case, curr does not affect AT_i  and so we can move to the next active transaction, AT_i+1.
+
+**Case II**: AT_i is older than next
+
+This means that AT_i has a dependence on next. But there is a chance that AT_i depends on a lot of other tuples as well, and so, we might have to compact it. Right now, we cannot take a decision. So here, we simply add next to our potentially compact-able list and move curr and next one step ahead in the version chain.
+
+**Case III**: AT_i is older than curr but newer than next
+
+This means that we can compact all the delta records in our potentially compact-able list, assuming that there is more than one record in that list (otherwise it doesn’t make any sense to compact). Plot twist: here we clear our potentially compact-able list and insert next to it because next could belong to another interval. 
+
+Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so it cannot be compacted any further. Moreover, we can move to the next active transaction AT_i+1, because AT_i won’t be affected by next.
 
 
 
