@@ -35,9 +35,9 @@ This means that AT_i has a dependence on next. But there is a chance that AT_i d
 
 **Case III**: AT_i is older than curr but newer than next
 
-This means that we can compact all the delta records in our potentially compact-able list, assuming that there is more than one record in that list (otherwise it doesn’t make any sense to compact). Plot twist: here we clear our potentially compact-able list and insert next to it because next could belong to another interval. 
+This means that we can compact all the delta records in our _potentially compact-able list_, assuming that there is more than one record in that list (otherwise it doesn’t make any sense to compact). 
 
-Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so it cannot be compacted any further. Moreover, we can move to the next active transaction AT_i+1, because AT_i won’t be affected by next.
+Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start a new interval, starting with the next pointer.
 
 ### Issue: Race Condition when doing aborts
 
