@@ -39,6 +39,9 @@ This means that we can compact all the delta records in our potentially compact-
 
 Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so it cannot be compacted any further. Moreover, we can move to the next active transaction AT_i+1, because AT_i won’t be affected by next.
 
+### Issue: Race Condition when doing aborts
+
+[![Abort Race Condition Illustration](https://user-images.githubusercontent.com/6085092/55748701-534ada80-5a0d-11e9-9c33-1e432c7f9c64.png)](https://drive.google.com/open?id=19Q-w75UGi-AYxifMWbwY9NbS3klaDUWELGY0s8muhug)
 
 
 
