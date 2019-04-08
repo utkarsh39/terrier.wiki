@@ -35,7 +35,7 @@ Note that both these lists are sorted in descending order of the timestamps. In 
 
 Just a reminder, for Interval GC  we are **not** going to consider versions that are:
 - **Uncommitted**: because if we do decide to implement this, partial rollbacks will further complicate things. To simplify things, we know that new versions are only appended at the head of the chain, and there won’t be an uncommitted version after a committed version (Related: First Writer Wins semantics). So, we simply move the pointer along till we have the newest committed version.
-- **Head of the chain**: Tuples are updated in-place in a table in Terrier. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem (Explained later)
+- **Head of the chain**: Tuples are updated in-place in a table in Terrier. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem (Explained[later](#issue-race-condition-when-doing-aborts))
 
 What delta records/versions/undo records can we compact? Under Snapshot Isolation, a transaction needs the snapshot of the database at its start time. To compute this snapshot, it needs all the delta records that have been appended after it started. Thus, we can compact all the delta records visible between two ‘consecutive’ transactions. The diagram below illustrates this. 
 
