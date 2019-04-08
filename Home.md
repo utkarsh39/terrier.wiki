@@ -35,7 +35,7 @@ Note that both these lists are sorted in descending order of the timestamps. In 
 
 Just a reminder, for Interval GC  we are **not** going to consider versions that are:
 - **Uncommitted**: because if we do decide to implement this, partial rollbacks will further complicate things. To simplify things, we know that new versions are only appended at the head of the chain, and there won’t be an uncommitted version after a committed version (Related: First Writer Wins semantics). So, we simply move the pointer along till we have the newest committed version.
-- **Head of the chain**: Tuples are updated in-place in a table in Terrier. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem (Explained[later](#issue-race-condition-when-doing-aborts))
+- **Head of the chain**: Tuples are updated in-place in a table in Terrier. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem because active transactions could be trying to insert a new version here, and so, collecting this is not worth the performance penalty. We perform regular GC for this, that is, collect the ‘head’ version if it is older than the oldest active transaction. (This is done after the Interval GC so that we only have to do CAS once on the head.)
 
 What delta records/versions/undo records can we compact? Under Snapshot Isolation, a transaction needs the snapshot of the database at its start time. To compute this snapshot, it needs all the delta records that have been appended after it started. Thus, we can compact all the delta records visible between two ‘consecutive’ transactions. The diagram below illustrates this. 
 
@@ -60,19 +60,34 @@ This means that AT_i has a dependence on next. But there is a chance that AT_i d
 
 **Case III**: AT_i is older than curr but newer than next
 
-This means that we can compact all the delta records in our _potentially compact-able list_, assuming that there is more than one record in that list (otherwise it doesn’t make any sense to compact). 
-
-Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start a new interval, starting with the next pointer.
+This means that we can compact all the delta records in our _potentially compact-able list_, assuming that there is more than one record in that list (otherwise it doesn’t make any sense to compact). Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start the new interval starting with the next pointer.
 
 ## Design Rationale
 
+### Design Decision: Where to store the compacted undo records?
+
+We had a choice:
+- Inside specific buffers in the GC
+  - But then additional logic for the buffers
+- In an internal transaction 
+  - which would reuse most of the earlier GC transaction logic
+
+Decision: GC Internal Undo Buffers
+Reason: Internal Transaction messes with Transaction Semantics
+
 ### Issue: Race Condition when doing aborts
 
+There was a race when a transaction writes some versions and then aborts, while the garbage collector collects the committed version which was linked to by the uncommitted version. The table is left with a pointer to an unlinked version. This is illustrated by the diagram below:
+
 [![Abort Race Condition Illustration](https://user-images.githubusercontent.com/6085092/55748701-534ada80-5a0d-11e9-9c33-1e432c7f9c64.png)](https://drive.google.com/open?id=19Q-w75UGi-AYxifMWbwY9NbS3klaDUWELGY0s8muhug)
+
+To fix this we don't compact the first committed version in the chain. (We were not compacting uncommitted versions, and the head of the chain earlier) 
 
 ## Testing Plan
 
 ## Trade-offs and Potential Problems
+
+### Is Interval compaction really worth it?
 
 ## Future Work
 
@@ -83,5 +98,7 @@ As our stated 100% goal, we plan to do the multi threaded GC after this
 - "Delta Record" = "Version" = "Undo Record" (`UndoRecord` in code)
 - Regular GC = the earlier GC, which only collected from transactions older than the oldest active transaction.
 - Interval GC = the GC that we implemented.
+- Chain = The version chain (for each tuple)
+- Head of the chain = The version pointed to by `version_ptr` from the table (for each tuple)
 
 
