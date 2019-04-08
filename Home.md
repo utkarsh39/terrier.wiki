@@ -1,5 +1,12 @@
 # Interval GC
 
+## Contents
+
+- [Overview](#overview)
+- [Scope](#scope)
+- [Architectural Design](#architectural-design)
+- [Trade-offs and Potential Problems](#trade-offs-and-potential-problems)
+
 ## Overview
 
 We implemented interval compaction on top of the earlier garbage collection (called "Regular GC").
@@ -53,7 +60,7 @@ This means that we can compact all the delta records in our _potentially compact
 
 Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start a new interval, starting with the next pointer.
 
-## Trade-offs and Problems
+## Trade-offs and Potential Problems
 
 ### Issue: Race Condition when doing aborts
 
