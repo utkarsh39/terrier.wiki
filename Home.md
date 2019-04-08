@@ -1,16 +1,30 @@
 # Interval GC
 
-## The Algorithm for compacting and unlinking
+## Overview
+
+We implemented interval compaction on top of the earlier garbage collection (called "Regular GC").
+
+While performing the interval compaction, we unlink the undo records that are being compacted, and then push it into the deallocate queue. The compacted record gets inserted into the version chain thus shortening its length. The compacted record lies in a buffer internal to the GC.
+
+The deallocation is basically the same as the Regular GC (with a minor change for handling varlens). 
+
+## Scope
+
+We mostly made changes in the `garbage_collector.h` and `garbage_collector.cpp` files, specifically the `ProcessUnlinkQueue` function. We are not adding any new files.
+
+## Architectural Design
+
+### The Algorithm for compacting and unlinking
 
 Right now there are two important lists for consideration:
 - Active Transactions List (AT): List with timestamps of all active transactions.
 - Version Chain (C): For each tuple, there is a version chain. We have overloaded this to mean the version chain itself, and also the list of the timestamps of the versions.
 
-Note that both these lists are sorted in descending order of the timestamps. In <Terrier>, the Version Chain is stored in N2O (Newest to Oldest) order, so we don’t have to sort it. But, the Active Transactions list is unsorted and there are no guarantees on the ordering, so we sort it using C++ STL’s sort function.
+Note that both these lists are sorted in descending order of the timestamps. In Terrier, the Version Chain is stored in N2O (Newest to Oldest) order, so we don’t have to sort it. But, the Active Transactions list is unsorted and there are no guarantees on the ordering, so we sort it using C++ STL’s sort function.
 
 Just a reminder, for Interval GC  we are **not** going to consider versions that are:
 - **Uncommitted**: because if we do decide to implement this, partial rollbacks will further complicate things. To simplify things, we know that new versions are only appended at the head of the chain, and there won’t be an uncommitted version after a committed version (Related: First Writer Wins semantics). So, we simply move the pointer along till we have the newest committed version.
-- **Head of the chain**: Tuples are updated in-place in a table in <Terrier>. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem (Explained later)
+- **Head of the chain**: Tuples are updated in-place in a table in Terrier. Also, each tuple will have a corresponding pointer (called the version_ptr) to the newest version in its version chain. Collecting this newest version (the ‘head’ of the chain) is a problem (Explained later)
 
 What delta records/versions/undo records can we compact? Under Snapshot Isolation, a transaction needs the snapshot of the database at its start time. To compute this snapshot, it needs all the delta records that have been appended after it started. Thus, we can compact all the delta records visible between two ‘consecutive’ transactions. The diagram below illustrates this. 
 
@@ -39,10 +53,16 @@ This means that we can compact all the delta records in our _potentially compact
 
 Then we also move curr one step ahead in the version chain, because we know that it is the last delta record before AT_i and so its interval cannot be compacted any further. And since the previous interval ended, we can start a new interval, starting with the next pointer.
 
+## Trade-offs and Problems
+
 ### Issue: Race Condition when doing aborts
 
 [![Abort Race Condition Illustration](https://user-images.githubusercontent.com/6085092/55748701-534ada80-5a0d-11e9-9c33-1e432c7f9c64.png)](https://drive.google.com/open?id=19Q-w75UGi-AYxifMWbwY9NbS3klaDUWELGY0s8muhug)
 
+## Glossary
 
+- "Delta Record" = "Version" = "Undo Record" (`UndoRecord` in code)
+- Regular GC = the earlier GC, which only collected from transactions older than the oldest active transaction.
+- Interval GC = the GC that we implemented.
 
 
