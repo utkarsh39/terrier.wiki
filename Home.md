@@ -86,9 +86,17 @@ To fix this we don't compact the first committed version in the chain. (We were 
 
 ## Testing Plan
 
+We plan to use the existing gc test cases (both large and small), and extend the small gc tests to test interval gc specifically.
+
 ## Trade-offs and Potential Problems
 
 ### Is Interval compaction really worth it?
+
+We created a benchmark which started an OLAP transaction that did multiple scans of a table with 100k tuples. In that table, there was a 1k hotspot, and every OLAP scan there were 1k updates to every tuple in the hotspot. The benchmark shows that the normal GC version chain length increased linearly for the Regular GC, but it was almost constant for Interval GC, and was a very low value. Similarly the time taken by the OLAP transaction for the scan increased linearly for the Regular GC, but it was almost constant for Interval GC.
+
+[![OLAP Benchmark](https://user-images.githubusercontent.com/6085092/55759310-007e1c80-5a27-11e9-8533-dcef00676cb6.png)](https://docs.google.com/presentation/d/1JDZ1yZ2ZTGQx5yxqLpDENALZ1r4oMIinLFY99_hwFTw/edit#slide=id.g50f3bf8290_0_329)
+
+We have to do more micro-benchmarks to compare against real world usage. 
 
 ## Future Work
 
